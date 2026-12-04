@@ -84,3 +84,35 @@ O maior desperdício não é token de leitura: é o ciclo "tenta, erra, tenta de
 - **`.claudeignore`:** não achado na documentação oficial consultada. Não entra como regra.
 - **Percentual de economia de cada prática de contexto:** nenhuma fonte oficial publica. A medição do próprio projeto é que vai dizer.
 - **Mecânicas de economia próprias de Codex, Gemini CLI e Cursor** além do cache e do modelo por subagente: não confirmadas. Entram na próxima revisão da tabela, se a medição justificar.
+
+## 11. Ferramentas (v1.1): o que entrou, o que ficou de fora e por quê
+
+Critério: roda local ou manda só o mínimo para fora, licença que permite uso, release com 14 dias ou mais, e economia com alguma medição. Pesquisa de 04/12/2026 nos repositórios oficiais.
+
+| Ferramenta | Decisão | Motivo |
+|---|---|---|
+| **Serena** (oraios/serena, GPL-3.0) | entra | Ferramentas por símbolo (`get_symbols_overview`, `find_symbol`, `replace_symbol_body`) evitam ler arquivo inteiro. Local. Telemetria anônima desligada com `SERENA_USAGE_REPORTING=false`; painel que abre o navegador desligado com `--open-web-dashboard false`. O autor não publica número de economia. |
+| **Context7** (upstash/context7, MIT) | entra | Documentação atual sob demanda. Segundo a política de dados, sai só a busca formulada pelo agente e o nome da biblioteca; código e conversa não saem. |
+| **rtk** (rtk-ai/rtk) | entra, edição oss e atrás da trava | Compacta a saída de comandos do shell. O autor diz 60–90% (medição própria, bytes/4). O CLI é Apache-2.0, mas `rtk-engine`, `rtk-plugin` e `rtk-proxy` são BUSL-1.1: a edição oss não os inclui. O crate `rtk` do crates.io é outro projeto. **Achado do teste:** o hook aprova sozinho todo comando que não casa com regra ask/deny (inclusive `git push`, `git checkout -- .`, `git branch -D`); por isso a trava `rtk-seguro.py`. |
+| **ccusage** (MIT) | entra, como medição | Lê os registros locais; rodado com `--offline` e `DO_NOT_TRACK=1`. |
+| **caveman** (Apache-2.0) | só a ideia | O próprio repositório mede 3% de saída a menos que um simples "responda de forma concisa", contra ~1.160 tokens de entrada por sessão da skill. Viraram a nossa `resposta-enxuta`: curta, sem hook, sem reinjeção a cada prompt. |
+| **context-mode** (Elastic License 2.0) | só a ideia | Licença não é open source; `ctx_execute` roda código no host; o "99%" é de bytes, e no replay do próprio autor só o bloqueio de Read grande teve ganho real (21%). Viraram a nossa guarda de leitura e a guarda de saída, sem executar código. |
+| claude-context | fora | Manda o código para serviço de embeddings (LGPD em código de cliente). |
+| claude-code-router | fora | Manda o código para provedores de terceiros. |
+| RouteLLM | fora | Sem atualização desde 08/2024. |
+| LLMLingua | fora para código | Compressão pode remover trecho essencial; serve para texto longo, não para código. |
+
+## 12. Sistemas que chamam a API
+
+Os números da §13 da Constituição, com fonte:
+
+- Context editing + memória: 84% menos tokens em avaliação de 100 turnos (Anthropic). https://claude.com/blog/context-management · https://platform.claude.com/docs/en/build-with-claude/context-editing
+- Ferramentas por código em vez de definições no contexto: exemplo de 150 mil → 2 mil tokens (Anthropic) e 78,5% medidos por terceiro. https://www.anthropic.com/engineering/code-execution-with-mcp · https://aimultiple.com/code-execution-with-mcp
+- Contagem de tokens: gratuita, com limite por minuto; modelos novos contam cerca de 30% mais tokens. https://platform.claude.com/docs/en/build-with-claude/token-counting
+- Cascata: FrugalGPT relata de 59% a 98% de economia conforme o conjunto; RouteLLM, mais de 2x. Os números dependem do par de modelos: meça no seu caso. https://arxiv.org/abs/2305.05176 · https://lmsys.org/blog/2024-07-01-routellm/
+- Cache por semelhança: até 86% de custo a menos num teste da AWS, com risco de resposta errada para pergunta parecida. https://docs.aws.amazon.com/AmazonElastiCache/latest/dg/semantic-caching-benchmarks.html
+- Predicted outputs (OpenAI): sem número oficial; tokens recusados são cobrados. https://developers.openai.com/api/docs/guides/predicted-outputs
+
+## 13. Primeira medição real
+
+Para mostrar o que a medição revela: num ambiente real de um só desenvolvedor, o custo de novembro/2026 ficou **74% em N3 e 21% em N4**, 5% em N2 e N1 quase zero, e 98% da entrada vinda de cache. Ou seja: o cache já estava bem aproveitado; o que faltava era mandar leitura e trabalho mecânico para os níveis baratos. É exatamente o que esta norma corrige, e a próxima medição mensal mostra se corrigiu.

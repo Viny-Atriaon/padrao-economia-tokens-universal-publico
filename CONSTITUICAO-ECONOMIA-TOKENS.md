@@ -1,4 +1,4 @@
-# Constituição de Economia de Tokens — v1.0
+# Constituição de Economia de Tokens — v1.1
 
 > Norma para qualquer agente de IA (Claude Code, Codex, Gemini CLI, Grok, Cursor ou outro) que trabalhe num projeto de software.
 > Irmã do **Padrão de Engenharia Universal**, que continua valendo inteiro. Esta norma não repete aquela: só trata de **qual modelo faz cada tarefa** e de **como gastar menos tokens sem perder qualidade**.
@@ -53,7 +53,7 @@ O maior gasto de tokens não é a resposta: é o contexto relido a cada mensagem
 - **TOK-IO-01 [J]** Buscar antes de ler: `grep`/glob para achar o ponto, depois ler só o trecho. Arquivo grande nunca é lido inteiro sem motivo.
 - **TOK-IO-02 [J]** Não reler arquivo que já está no contexto e não mudou.
 - **TOK-IO-03 [J]** Editar por trecho (substituição pontual), nunca reescrever arquivo inteiro para mudar poucas linhas.
-- **TOK-IO-04 [J]** Saída volumosa (testes, build, logs) entra no contexto **filtrada**: só falhas e as últimas linhas. Script pronto: [`ferramentas/filtrar-saida.sh`](ferramentas/filtrar-saida.sh).
+- **TOK-IO-04 [J]** Saída volumosa (testes, build, logs) entra no contexto **filtrada**: só falhas e as últimas linhas. Ferramentas: o rtk (§12) compacta a saída de comandos comuns; a guarda de saída ([`ferramentas/saida.py`](ferramentas/saida.py)) guarda log grande no disco e devolve só falhas e o fim, com busca depois.
 - **TOK-IO-05 [J]** Pedido específico: arquivo, função e critério de pronto. Pedido vago faz o agente varrer o repositório inteiro.
 
 ## 7. Raciocínio e saída (TOK-EFFORT)
@@ -85,3 +85,28 @@ O maior gasto de tokens não é a resposta: é o contexto relido a cada mensagem
 - **GOV-TABLE-01 [J]** Modelo novo entra em `niveis.json` só depois de testado numa tarefa real do nível. Data e fonte da troca vão no `CHANGELOG.md`.
 - **GOV-TABLE-02 [M]** `niveis.json` tem data de revisão. Mais de 60 dias sem revisão: o `audit.py` avisa.
 - **GOV-MAINT-01 [J]** Teto de manutenção desta norma: cerca de 1 hora por mês. Se a medição de 90 dias não mostrar economia, a norma volta a ser capítulo do Padrão Universal.
+
+## 12. Ferramentas de economia (TOK-TOOL)
+
+Instaladas pelo [`instalar.py`](instalar.py), que o próprio agente roda. Versões, hashes e licenças em [`ferramentas.json`](ferramentas.json).
+
+- **TOK-TOOL-01 [M]** **Navegação por símbolo.** Projeto com código tem o Serena registrado como MCP. Para entender ou mudar código, o agente usa visão geral e busca de símbolo antes de ler arquivo, e edita pelo corpo do símbolo.
+- **TOK-TOOL-02 [J]** **Documentação sob demanda.** Dúvida de API de biblioteca vai ao Context7 com pergunta específica, nunca colando documentação inteira. Só a busca e o nome da biblioteca saem da máquina.
+- **TOK-TOOL-03 [M]** **Saída do shell compactada.** O rtk entra só na **edição oss (Apache-2.0)**, baixado do release oficial com SHA-256 conferido contra `ferramentas.json`. Nunca `cargo install rtk` (o nome no crates.io é de outro projeto) e nunca os componentes BUSL-1.1 (engine, plugin, proxy).
+- **TOK-TOOL-04 [M]** **Guarda de leitura.** No Claude Code, o hook `guarda-leitura.py` barra Read inteiro de arquivo grande e aponta o caminho barato (Grep, Serena, offset/limit). Falha aberta: erro no hook nunca trava o trabalho.
+- **TOK-TOOL-05 [J]** **Resposta enxuta.** A skill `resposta-enxuta` corta rodeio da resposta no chat e mantém exato código, comando, erro e número. Não vale para o que é gravado (código, commits, documentos). O ganho medido sobre "responda de forma concisa" é pequeno: é opcional.
+- **SEC-HOOK-01 [M]** **Economia não aprova comando.** Nenhum hook de economia pode aprovar sozinho comando que o agente perguntaria. O rtk aprova por padrão tudo o que não casa com regra ask/deny (testado: `git push`, `git checkout -- .`, `git branch -D`); por isso, no Claude Code, ele roda sempre atrás de [`rtk-seguro.py`](ferramentas/hooks/rtk-seguro.py), que só deixa passar a aprovação de leitura pura (`git status/log/diff/show`, `ls`). Hook do rtk sem essa trava reprova no `audit.py`.
+- **DEP-TOOL-01 [M]** **Quarentena.** Ferramenta entra com release de 14 dias ou mais (regra de quarentena do Padrão Universal), versão fixada e hash anotado. Atualizar é trocar em `ferramentas.json` e registrar no CHANGELOG.
+- **DEP-TOOL-02 [J]** **Ideias, não pacotes.** De projeto com licença restritiva, telemetria ou execução de código no host, aproveitar a técnica e escrever a versão própria (foi o caso do context-mode e do caveman), nunca instalar o pacote inteiro.
+
+## 13. Sistemas que chamam API de IA (TOK-API)
+
+Para robôs de atendimento, classificadores e agentes de backend. Modelo de referência em [`exemplos/api/chamada_economica.py`](exemplos/api/chamada_economica.py).
+
+- **TOK-API-01 [J]** Agente com muitas chamadas de ferramenta limpa os resultados antigos (context editing) e guarda o que importa em memória própria, em vez de carregar tudo a cada turno. Na avaliação da Anthropic (100 turnos), 84% menos tokens. A limpeza invalida o cache do trecho limpo: compensa em conversa longa.
+- **TOK-API-02 [J]** Contar tokens antes de enviar, com o tokenizador do modelo que vai responder, e ter orçamento por chamada. Modelos novos contam cerca de 30% mais tokens para o mesmo texto.
+- **TOK-API-03 [J]** `max_tokens` do tamanho da resposta esperada, com folga. Baixo demais corta a resposta e obriga a refazer a chamada.
+- **TOK-API-04 [J]** Muitas ferramentas ou servidores MCP: carregar definições sob demanda (busca de ferramentas) ou chamar por código, em vez de pôr todas no contexto. A Anthropic mostrou caso de 150 mil para 2 mil tokens; teste independente mediu 78% menos.
+- **TOK-API-05 [J]** Cascata: o modelo barato responde primeiro; sobe para o forte só quando um validador barato (regra fixa, formato, campos) reprova. Registrar qual modelo respondeu, para provar que a cascata se paga.
+- **TOK-API-06 [J]** Cache de resposta por semelhança só para perguntas repetidas e sem dado pessoal (FAQ), com limiar medido num conjunto de perguntas reais. Nunca para resposta que depende do cliente ou de dado que muda.
+- **TOK-API-07 [J]** Edição de texto longo pela API da OpenAI: considerar *predicted outputs*. Tokens previstos e recusados são cobrados: só vale quando quase todo o texto se repete.

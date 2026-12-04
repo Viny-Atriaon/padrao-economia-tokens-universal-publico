@@ -13,3 +13,16 @@ Primeira versão. Nasce da regra "modelo pela tarefa", tornada imutável num pro
 ## v1.0.1 — 2026-12-04
 
 Publicação. Cópia pública aberta em `padrao-economia-tokens-universal-publico`; README ganha a seção de contribuição. Nenhuma regra muda.
+
+## v1.1 — 2026-12-04
+
+Ferramentas instaladas pelo próprio agente, e regras para sistemas que chamam a API.
+
+- **`instalar.py`**: instala e confere Serena, Context7 e rtk (edição oss) no escopo do projeto, para Claude Code, Codex, Gemini CLI e Cursor; `--simular`, `--conferir`, `--remover`; idempotente; mexe só entre marcas nos arquivos do dono e guarda cópia `.antes-economia`.
+- **`ferramentas.json`**: versões com 14+ dias de release (rtk v1.2.1, Serena 2.1.0, Context7 4.7.3, ccusage 20.0.51) e SHA-256 do rtk copiados do `checksums.txt` oficial.
+- **Ferramentas próprias**: `saida.py` (guarda de saída com busca local), `hooks/guarda-leitura.py` (barra Read inteiro de arquivo grande), `hooks/rtk-seguro.py` (trava de permissão), skill `resposta-enxuta`, `medir.py` (custo por modelo e por nível via ccusage). `filtrar-saida.sh` saiu, substituído por `saida.py`.
+- **Achado de segurança**: o hook do rtk aprova sozinho comandos sem regra ask/deny (testado: `git push`, `git checkout -- .`, `git branch -D`). Regra nova SEC-HOOK-01 e trava obrigatória; o `audit.py` reprova hook do rtk sem ela.
+- **Constituição**: §12 (TOK-TOOL-01 a 05, SEC-HOOK-01, DEP-TOOL-01/02) e §13 (TOK-API-01 a 07). `audit.py` confere DEP-TOOL-01, TOK-TOOL-03, TOK-TOOL-04 e SEC-HOOK-01.
+- **Exemplo de API**: `exemplos/api/chamada_economica.py` (cache de prefixo, contagem, max_tokens, cascata com validador, limpeza de contexto).
+- Do caveman e do context-mode entraram só as ideias, reescritas (licença Elastic no context-mode, execução de código no host, ganho medido pequeno no caveman).
+- Não verificado: o hook dentro de uma sessão real do Claude Code em modo não interativo (login do CLI expirado na máquina de teste); o formato do hook foi conferido chamando os scripts diretamente.

@@ -71,8 +71,58 @@ def conferir_tabela(dados):
     ok("MOD-FLOOR-01", "agentes sensíveis da tabela estão em N4")
 
 
+def conferir_ferramentas():
+    fer = json.loads((RAIZ / "ferramentas.json").read_text(encoding="utf-8"))
+    revisado = dt.date.fromisoformat(fer["revisado_em"])
+    novas = [f"{n} {f['versao']} ({f['publicada_em']})" for n, f in fer.items()
+             if isinstance(f, dict) and "publicada_em" in f
+             and (revisado - dt.date.fromisoformat(f["publicada_em"])).days < 14]
+    if novas:
+        falha("DEP-TOOL-01", "release com menos de 14 dias na revisão: " + ", ".join(novas))
+    else:
+        ok("DEP-TOOL-01", "ferramentas com 14+ dias de release e versão fixada")
+    sem_hash = [n for n, a in fer["rtk"]["assets"].items() if len(a.get("sha256", "")) != 64]
+    if sem_hash:
+        falha("TOK-TOOL-03", "asset do rtk sem SHA-256: " + ", ".join(sem_hash))
+    elif any("rtk-oss-" not in a["arquivo"] for a in fer["rtk"]["assets"].values()):
+        falha("TOK-TOOL-03", "asset do rtk fora da edição oss (Apache-2.0)")
+    else:
+        ok("TOK-TOOL-03", "rtk só na edição oss, com SHA-256 fixado")
+
+
+def comandos_de_hook(proj):
+    cmds = []
+    for nome in ("settings.json", "settings.local.json"):
+        arq = proj / ".claude" / nome
+        if arq.exists():
+            try:
+                s = json.loads(arq.read_text(encoding="utf-8") or "{}")
+            except json.JSONDecodeError:
+                falha("SEC-HOOK-01", f".claude/{nome} não é JSON válido")
+                continue
+            for grupos in s.get("hooks", {}).values():
+                for g in grupos:
+                    cmds += [h.get("command", "") for h in g.get("hooks", [])]
+    return cmds
+
+
+def conferir_hooks(proj):
+    cmds = comandos_de_hook(proj)
+    sem_trava = [c for c in cmds if "rtk" in c and "hook claude" in c and "rtk-seguro" not in c]
+    if sem_trava:
+        falha("SEC-HOOK-01", "hook do rtk sem a trava rtk-seguro.py (aprova git push etc. sem perguntar)")
+    elif any("rtk-seguro" in c for c in cmds):
+        ok("SEC-HOOK-01", "rtk atrás da trava de permissão")
+    if (proj / ".claude").is_dir():
+        if any("guarda-leitura" in c for c in cmds):
+            ok("TOK-TOOL-04", "guarda de leitura ativa")
+        else:
+            aviso("TOK-TOOL-04", "guarda de leitura não instalada (rode instalar.py)")
+
+
 def conferir_repositorio(dados):
     conferir_tabela(dados)
+    conferir_ferramentas()
     r = subprocess.run([sys.executable, str(RAIZ / "gerar.py"), "--conferir"],
                        capture_output=True, text=True, encoding="utf-8")
     if r.returncode == 0:
@@ -122,6 +172,8 @@ def conferir_projeto(proj, dados):
                 falha("TOK-CTX-02", f"{nome} tem {linhas} linhas (limite {LIMITE_MEMORIA})")
             else:
                 ok("TOK-CTX-02", f"{nome} com {linhas} linhas")
+
+    conferir_hooks(proj)
 
     reg = proj / "docs/USO-DE-MODELOS.md"
     if reg.exists():

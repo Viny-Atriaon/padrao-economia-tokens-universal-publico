@@ -1,0 +1,45 @@
+{
+  "nota": "Versões fixadas e conferidas (DEP-QUARENTENA do Padrão Universal: release com 14 dias ou mais). Hashes tirados do checksums.txt oficial de cada release e copiados aqui: o instalador compara com ESTE arquivo, não com o que baixar. Para atualizar: escolha release com 14+ dias, confira o checksums.txt, troque versão, data e hashes, registre no CHANGELOG.",
+  "revisado_em": "2026-12-04",
+  "rtk": {
+    "versao": "v1.2.1",
+    "publicada_em": "2026-11-19",
+    "origem": "https://github.com/rtk-ai/rtk",
+    "licenca": "Apache-2.0 (edição oss: sem rtk-engine, rtk-plugin e rtk-proxy, que são BUSL-1.1)",
+    "aviso": "O crate 'rtk' do crates.io é OUTRO projeto (Rust Type Kit). Nunca usar 'cargo install rtk'.",
+    "url_base": "https://github.com/rtk-ai/rtk/releases/download/v1.2.1/",
+    "assets": {
+      "windows-x86_64": {"arquivo": "rtk-oss-x86_64-pc-windows-msvc.zip", "sha256": "43124168ec0733b50f7e9e1f1b994ced9b0693b9e92281428f64990c308bf1c8"},
+      "linux-x86_64":   {"arquivo": "rtk-oss-x86_64-unknown-linux-musl.tar.gz", "sha256": "44aa460c4827d206d11405c652832c9f7082edccfbc3a9f15a69a851e8a9e8b4"},
+      "linux-arm64":    {"arquivo": "rtk-oss-aarch64-unknown-linux-musl.tar.gz", "sha256": "b01860ae2d3f44e0f7fc4431a95dd66b29b4bd87ec7f5e60aff13681b05db5dd"},
+      "macos-x86_64":   {"arquivo": "rtk-oss-x86_64-apple-darwin.tar.gz", "sha256": "5e39ee8c4613c798f8d62868d4851bacca5aefcc134301052841e458ed71c797"},
+      "macos-arm64":    {"arquivo": "rtk-oss-aarch64-apple-darwin.tar.gz", "sha256": "5a37e5e8e016b559597024900e7b21cff7a0015aa189ac6ac80d461cbb4be65b"}
+    },
+    "fontes": ["https://github.com/rtk-ai/rtk/blob/v1.2.1/INSTALL.md", "https://github.com/rtk-ai/rtk/blob/v1.2.1/Cargo.toml", "https://github.com/rtk-ai/rtk/blob/v1.2.1/docs/TELEMETRY.md"]
+  },
+  "serena": {
+    "versao": "2.1.0",
+    "publicada_em": "2026-10-19",
+    "origem": "https://github.com/oraios/serena",
+    "pacote": "serena-agent",
+    "licenca": "GPL-3.0 (usar é livre; só redistribuir exige GPL)",
+    "contextos": {"claude-code": "claude-code", "codex": "codex", "gemini-cli": "ide", "cursor": "ide", "grok": "grok"},
+    "fontes": ["https://github.com/oraios/serena/blob/v2.1.0/docs/02-usage/010_installation.md", "https://github.com/oraios/serena/blob/v2.1.0/docs/02-usage/030_clients.md", "https://github.com/oraios/serena/blob/v2.1.0/docs/01-about/070_privacy.md"]
+  },
+  "context7": {
+    "versao": "4.7.3",
+    "publicada_em": "2026-11-17",
+    "origem": "https://github.com/upstash/context7",
+    "pacote": "@upstash/context7-mcp",
+    "licenca": "MIT",
+    "dados": "Envia à Upstash só a busca formulada pelo agente e o nome da biblioteca; não envia código nem conversa (docs/security/data-privacy.mdx). Sem chave: nível gratuito limitado. Com chave: variável CONTEXT7_API_KEY no ambiente, nunca em arquivo.",
+    "fontes": ["https://github.com/upstash/context7/blob/master/docs/security/data-privacy.mdx", "https://github.com/upstash/context7/blob/master/docs/plans-pricing.mdx"]
+  },
+  "ccusage": {
+    "versao": "20.0.51",
+    "publicada_em": "2026-11-14",
+    "origem": "https://github.com/ryoppippi/ccusage",
+    "licenca": "MIT",
+    "fontes": ["https://github.com/ryoppippi/ccusage/blob/main/docs/guide/cli-options.md", "https://github.com/ryoppippi/ccusage/blob/main/docs/guide/json-output.md"]
+  }
+}
