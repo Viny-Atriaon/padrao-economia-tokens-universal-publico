@@ -41,6 +41,6 @@ python audit.py /caminho/do/projeto                # confere
 
 v1.0 (04/12/2026). Claude Code testado em uso real. Codex, Gemini CLI, Grok e Cursor com nomes tirados da documentação oficial e marcados `confirmado: false` até o primeiro teste. Revisão da tabela a cada 60 dias no máximo; teto de manutenção de ~1 h por mês. Se em 90 dias a medição não mostrar economia, esta norma volta a ser capítulo do Padrão Universal.
 
-## Licença
+## Licença e contribuição
 
-[CC BY-ND 4.0](LICENSE): uso livre, inclusive comercial, com atribuição; adaptar para uso interno é permitido; não redistribuir versão modificada como se fosse a original.
+[CC BY-ND 4.0](LICENSE): uso livre, inclusive comercial, com atribuição; adaptar para uso interno é permitido; não redistribuir versão modificada como se fosse a original. Sugestões e correções via Issues, principalmente o resultado de testes dos modelos de Codex, Gemini, Grok e Cursor numa tarefa real. Mudanças aceitas entram na próxima versão com tag nova (atual: `v1.0.1`).
