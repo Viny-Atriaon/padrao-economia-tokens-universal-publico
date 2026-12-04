@@ -24,7 +24,7 @@ O que instala (versões e hashes em ferramentas.json):
 
 Escopo: tudo que é configuração fica no PROJETO (arquivos locais, fora do git quando têm caminho
 da máquina). Só os binários (rtk, serena) ficam na pasta do usuário. Nenhum segredo é gravado.
-Sem dependências: Python 3.8+ da biblioteca padrão.
+Sem dependências: Python 3.9+ da biblioteca padrão.
 """
 import argparse
 import hashlib
@@ -72,11 +72,33 @@ def rodar(cmd, **kw):
         return 1, str(e)
 
 
+PROJ = None  # pasta do projeto; nenhum executável é aceito de dentro dela
+
+
+def dentro_do_projeto(caminho):
+    try:
+        return PROJ is not None and Path(caminho).resolve().is_relative_to(PROJ)
+    except (OSError, ValueError):
+        return True
+
+
 def achar(exe):
+    """Caminho ABSOLUTO do executável, nunca de dentro do projeto.
+    No Windows, which() e o cmd.exe procuram primeiro na pasta atual: um rtk.exe ou npx.cmd
+    plantado no repositório do cliente seria executado. Por isso o instalador roda a partir
+    de uma pasta neutra e recusa qualquer caminho dentro do projeto."""
     caminho = shutil.which(exe)
-    if not caminho and (BIN_USUARIO / (exe + (".exe" if WINDOWS else ""))).exists():
-        caminho = str(BIN_USUARIO / (exe + (".exe" if WINDOWS else "")))
-    return caminho
+    if caminho and dentro_do_projeto(caminho):
+        anotar("aviso", f"executável {exe} ignorado", f"{caminho} está dentro do projeto")
+        caminho = None
+    return str(Path(caminho).resolve()) if caminho else None
+
+
+def caminho_seguro(c):
+    """Caminho que vai dentro de comando de hook: recusa caracteres que o shell interpretaria."""
+    if re.search(r'["$`!\n\r]', str(c)):
+        sys.exit(f"caminho com caractere perigoso para comando de hook: {c!r}. Renomeie a pasta e rode de novo.")
+    return Path(c).as_posix()
 
 
 # ---------- arquivos de configuração ----------
@@ -97,8 +119,15 @@ def gravar(arq, conteudo, item):
         anotar("simulado", item, f"{'criaria' if antigo is None else 'atualizaria'} {arq}")
         return
     arq.parent.mkdir(parents=True, exist_ok=True)
-    if antigo is not None and not (arq.parent / (arq.name + ".antes-economia")).exists():
-        (arq.parent / (arq.name + ".antes-economia")).write_text(antigo, encoding="utf-8")  # cópia de segurança, uma vez
+    if antigo is not None:
+        # cópia de segurança, uma vez, em .economia/backup/ (fora do git: esses arquivos
+        # costumam ter chave de API e o .gitignore do cliente só cobre o nome original)
+        backup = PROJ / ".economia" / "backup"
+        backup.mkdir(parents=True, exist_ok=True)
+        (backup / ".gitignore").write_text("*\n", encoding="utf-8")
+        copia = backup / (arq.resolve().relative_to(PROJ).as_posix().replace("/", "__") + ".antes-economia")
+        if not copia.exists():
+            copia.write_text(antigo, encoding="utf-8")
     arq.write_text(conteudo, encoding="utf-8", newline="\n")
     anotar("feito", item, str(arq))
 
@@ -121,8 +150,12 @@ def bloco_marcado(texto, novo, comentario="<!-- {} -->", sufixo=""):
     return (texto.rstrip() + "\n\n" if texto.strip() else "") + bloco
 
 
+RTK_PURO = re.compile(r'\brtk(\.exe)?"?\s+hook\s+claude', re.I)
+
+
 def eh_nosso(cmd):
-    return "rtk" in cmd and "hook" in cmd or ".economia" in cmd
+    """Só os hooks que este instalador põe (ou o do rtk que ele substitui). Hook alheio fica."""
+    return "rtk-seguro.py" in cmd or "guarda-leitura.py" in cmd or bool(RTK_PURO.search(cmd))
 
 
 def mesclar_hooks(settings, novos):
@@ -154,32 +187,47 @@ def plataforma():
     return f"{so}-{arq}"
 
 
+def sha256_arquivo(caminho):
+    h = hashlib.sha256()
+    with open(caminho, "rb") as f:
+        for bloco in iter(lambda: f.read(1 << 20), b""):
+            h.update(bloco)
+    return h.hexdigest()
+
+
+def destino_rtk():
+    return BIN_USUARIO / ("rtk.exe" if WINDOWS else "rtk")
+
+
 def rtk_ok(caminho):
-    """Confere que é o rtk certo (não o Rust Type Kit) e na versão fixada."""
-    if not caminho:
+    """Confere o rtk pela identidade, não pelo que ele diz de si: SHA-256 do binário igual ao
+    fixado em ferramentas.json. Um rtk qualquer no PATH (edição completa, build de terceiros,
+    o Rust Type Kit ou um binário plantado) não passa."""
+    if not caminho or not Path(caminho).is_file():
         return False, "não encontrado"
+    asset = FER["rtk"]["assets"].get(plataforma())
+    if not asset:
+        return False, f"sem binário oficial para {plataforma()}"
+    if sha256_arquivo(caminho) != asset["sha256_binario"]:
+        return False, "binário diferente do oficial fixado (hash não bate)"
     cod, saida = rodar([caminho, "--version"])
-    versao = FER["rtk"]["versao"].lstrip("v")
-    if cod != 0 or versao not in saida:
+    versao = re.escape(FER["rtk"]["versao"].lstrip("v"))
+    if cod != 0 or not re.search(rf"(^|\s)v?{versao}(\s|$)", saida):
         return False, f"versão inesperada: {saida[:80]}"
-    cod, _ = rodar([caminho, "gain", "--help"])
-    if cod != 0:
-        return False, "não tem 'rtk gain': não é o rtk da rtk-ai"
     return True, saida.splitlines()[0]
 
 
 def instalar_rtk():
-    atual = achar("rtk")
-    certo, detalhe = rtk_ok(atual)
+    destino = destino_rtk()  # sempre a nossa cópia; o rtk do PATH não é usado
+    certo, detalhe = rtk_ok(str(destino))
     if certo:
-        anotar("ok", "rtk", detalhe)
-        return atual
+        anotar("ok", "rtk", f"{detalhe} em {destino} (hash conferido)")
+        return str(destino)
     alvo = plataforma()
     asset = FER["rtk"]["assets"].get(alvo)
     if not asset:
         anotar("erro", "rtk", f"sem binário oficial para {alvo}")
         return None
-    destino = BIN_USUARIO / ("rtk.exe" if WINDOWS else "rtk")
     if SIMULAR:
         anotar("simulado", "rtk", f"baixaria {asset['arquivo']} ({FER['rtk']['versao']}), conferiria SHA-256 e gravaria {destino}")
         return str(destino)
@@ -206,8 +254,8 @@ def instalar_rtk():
             for m in t.getmembers():
                 if m.isfile() and Path(m.name).name == nome_bin:
                     conteudo = t.extractfile(m).read()
-    if not conteudo:
-        anotar("erro", "rtk", "binário não encontrado dentro do pacote")
+    if not conteudo or hashlib.sha256(conteudo).hexdigest() != asset["sha256_binario"]:
+        anotar("erro", "rtk", "binário dentro do pacote ausente ou com hash diferente do fixado")
         return None
     BIN_USUARIO.mkdir(parents=True, exist_ok=True)
     destino.write_bytes(conteudo)
@@ -218,16 +266,16 @@ def instalar_rtk():
         anotar("erro", "rtk", detalhe)
         return None
     rodar([str(destino), "telemetry", "disable"])  # já vem desligada; isto garante
-    anotar("feito", "rtk", f"{detalhe} em {destino} (SHA-256 conferido, telemetria desligada)")
-    if not shutil.which("rg"):
+    anotar("feito", "rtk", f"{detalhe} em {destino} (SHA-256 do pacote e do binário conferidos, telemetria desligada)")
+    if not achar("rg"):
         anotar("aviso", "rtk", "ripgrep (rg) não está no PATH; alguns filtros do rtk precisam dele"
                + (" — winget install BurntSushi.ripgrep.MSVC" if WINDOWS else ""))
     return str(destino)
 
 
 def rtk_global(rtk, ferramentas):
-    anotar("aviso", "rtk global", "nesses agentes o hook do rtk vai SEM a trava de permissão: ele aprova sozinho comandos que não "
-           "casarem com regra ask/deny. Crie regras ask para git push, reset, checkout e branch -D no agente.")
+    anotar("aviso", "rtk global", "nesses agentes o hook do rtk vai SEM a trava de permissão e vale para TODOS os projetos "
+           "da máquina: ele aprova sozinho comandos que não casarem com regra ask/deny.")
     for f, flag in (("codex", ["--codex"]), ("gemini-cli", ["--gemini"]), ("cursor", ["--agent", "cursor"])):
         if f not in ferramentas:
             continue
@@ -242,46 +290,86 @@ def rtk_global(rtk, ferramentas):
 
 def instalar_serena():
     versao = FER["serena"]["versao"]
+    uv = achar("uv")
     atual = achar("serena")
-    if atual:
-        cod, saida = rodar(["uv", "tool", "list"])
+    if atual and uv:
+        cod, saida = rodar([uv, "tool", "list"])
         if f"{FER['serena']['pacote']} v{versao}" in saida:
             anotar("ok", "serena", f"{versao} em {atual}")
             return atual
-    if not shutil.which("uv"):
+    if not uv:
         anotar("erro", "serena", "precisa do uv (https://docs.astral.sh/uv/) para instalar")
         return None
+    # --exclude-newer: dependências transitivas também respeitam a data de corte (quarentena)
+    cmd = [uv, "tool", "install", "--force", "-p", "3.13", "--exclude-newer", FER["data_de_corte"],
+           f"{FER['serena']['pacote']}=={versao}"]
     if SIMULAR:
-        anotar("simulado", "serena", f"uv tool install -p 3.13 {FER['serena']['pacote']}=={versao}")
+        anotar("simulado", "serena", " ".join(cmd[1:]))
         return "serena"
-    cod, saida = rodar(["uv", "tool", "install", "--force", "-p", "3.13", f"{FER['serena']['pacote']}=={versao}"], timeout=900)
+    cod, saida = rodar(cmd, timeout=900)
     caminho = achar("serena")
     if cod != 0 or not caminho:
         anotar("erro", "serena", saida[-300:])
         return None
-    anotar("feito", "serena", f"{versao} em {caminho}")
+    anotar("feito", "serena", f"{versao} em {caminho} (dependências até {FER['data_de_corte']})")
     return caminho
 
 
-def servidores_mcp(ferramenta, serena, usar_serena, usar_c7):
-    """Devolve {nome: {command, args, env}} no formato comum de MCP por stdio."""
+PASTA_NODE = RAIZ / "ferramentas" / "node"
+
+
+def bin_node(pacote):
+    """Caminho do script de entrada de um pacote instalado pelo lock (sem npx, sem shim)."""
+    pj = PASTA_NODE / "node_modules" / pacote / "package.json"
+    if not pj.exists():
+        return None
+    dados = json.loads(pj.read_text(encoding="utf-8"))
+    b = dados.get("bin")
+    rel = b if isinstance(b, str) else (next(iter(b.values())) if b else None)
+    return str((pj.parent / rel).resolve()) if rel else None
+
+
+def instalar_node():
+    """Context7 e ccusage pelo package-lock.json do padrão (npm ci): versões e dependências
+    travadas e anteriores à data de corte. Fica na pasta do padrão, fora do projeto."""
+    npm, node = achar("npm"), achar("node")
+    if not npm or not node:
+        anotar("erro", "Context7/ccusage", "precisa do Node.js (node e npm)")
+        return None
+    pronto = bin_node(FER["context7"]["pacote"]) and bin_node("ccusage")
+    if pronto:
+        anotar("ok", "Context7 e ccusage", f"instalados pelo lock em {PASTA_NODE}")
+        return node
+    if SIMULAR:
+        anotar("simulado", "Context7 e ccusage", f"npm ci --ignore-scripts em {PASTA_NODE}")
+        return node
+    cod, saida = rodar([npm, "ci", "--ignore-scripts", "--no-audit", "--no-fund"], cwd=PASTA_NODE, timeout=900)
+    if cod != 0 or not bin_node(FER["context7"]["pacote"]):
+        anotar("erro", "Context7/ccusage", saida[-300:])
+        return None
+    anotar("feito", "Context7 e ccusage", f"npm ci pelo lock em {PASTA_NODE}")
+    return node
+
+
+def servidores_mcp(ferramenta, serena, node, usar_serena, usar_c7):
+    """Devolve {nome: {command, args, env}} no formato comum de MCP por stdio.
+    Sempre caminho absoluto: nome solto seria procurado primeiro na pasta do projeto."""
     s = {}
     if usar_serena and serena:
         s["serena"] = {
-            "command": "serena",
+            "command": serena,
             "args": ["start-mcp-server", "--context", FER["serena"]["contextos"][ferramenta],
                      "--project-from-cwd", "--open-web-dashboard", "false"],
             "env": {"SERENA_USAGE_REPORTING": "false"},
         }
-    if usar_c7:
-        npx = ["-y", f"{FER['context7']['pacote']}@{FER['context7']['versao']}"]
-        s["context7"] = ({"command": "cmd", "args": ["/c", "npx", *npx]} if WINDOWS
-                         else {"command": "npx", "args": npx})
+    entrada = bin_node(FER["context7"]["pacote"])
+    if usar_c7 and node and (entrada or SIMULAR):
+        s["context7"] = {"command": node, "args": [entrada or "<context7>"]}
     return s
 
 
 def registrar_mcp_claude(proj, servidores):
-    claude = shutil.which("claude")
+    claude = achar("claude")
     if not claude:
         dados = ler_json(proj / ".mcp.json")
         dados.setdefault("mcpServers", {}).update(servidores)
@@ -336,25 +424,37 @@ def copiar_nossas(proj):
            "Não edite aqui: edite no repositório do padrão e rode o instalador de novo.\n\n"
            "- `python .economia/saida.py rodar -- <comando>`: roda e guarda a saída; devolve só falhas e o fim.\n"
            "- `python .economia/saida.py buscar \"termo\"`: busca nas saídas guardadas.\n"
-           "- `guarda-leitura.py`: hook do Claude Code que barra Read inteiro de arquivo grande.\n",
+           "- `guarda-leitura.py`: hook do Claude Code que barra Read inteiro de arquivo grande.\n"
+           "- `rtk-seguro.py`: trava na frente do rtk; ele sozinho aprovaria git push etc. sem perguntar.\n\n"
+           "**Nunca libere \"não perguntar mais\" para `python .economia/saida.py rodar`:** o comando real fica\n"
+           "escondido atrás do python e as regras de permissão deixariam de casar com ele. O instalador põe\n"
+           "uma regra `ask` para esse prefixo; mantenha.\n",
            "ferramenta LEIA-ME")
     gi = proj / ".gitignore"
     texto = gi.read_text(encoding="utf-8") if gi.exists() else ""
-    gravar(gi, bloco_marcado(texto, ".saida/\n.claude/settings.local.json", "# {}"), ".gitignore (.saida/ e settings local)")
+    gravar(gi, bloco_marcado(texto, ".saida/\n.economia/backup/\n.claude/settings.local.json", "# {}"),
+           ".gitignore (.saida/, backups e settings local)")
+
+
+REGRA_SAIDA = "Bash(python .economia/saida.py rodar:*)"
 
 
 def hooks_claude(proj, rtk, usar_rtk, usar_guarda):
     arq = proj / ".claude" / "settings.local.json"
+    py = caminho_seguro(sys.executable)
     novos = []
     if usar_rtk and rtk:
         # sempre pela trava: o rtk sozinho aprova git push etc. sem perguntar (ver rtk-seguro.py)
         novos.append(("PreToolUse", "Bash",
-                      f'"{Path(sys.executable).as_posix()}" "{(proj / ".economia" / "rtk-seguro.py").as_posix()}" "{Path(rtk).as_posix()}"'))
+                      f'"{py}" "{caminho_seguro(proj / ".economia" / "rtk-seguro.py")}" "{caminho_seguro(rtk)}"'))
     if usar_guarda:
-        novos.append(("PreToolUse", "Read",
-                      f'"{Path(sys.executable).as_posix()}" "{(proj / ".economia" / "guarda-leitura.py").as_posix()}"'))
+        novos.append(("PreToolUse", "Read", f'"{py}" "{caminho_seguro(proj / ".economia" / "guarda-leitura.py")}"'))
     settings = mesclar_hooks(ler_json(arq), novos)
-    gravar_json(arq, settings, "hooks do Claude Code (.claude/settings.local.json)")
+    # saida.py esconde o comando real: ele sempre pergunta (SEC-HOOK-01)
+    ask = settings.setdefault("permissions", {}).setdefault("ask", [])
+    if REGRA_SAIDA not in ask:
+        ask.append(REGRA_SAIDA)
+    gravar_json(arq, settings, "hooks e regra ask do Claude Code (.claude/settings.local.json)")
 
 
 def instalar_agentes(proj, ferramentas):
@@ -416,10 +516,10 @@ def instalar_skill(proj):
 # ---------- detecção, conferência, remoção ----------
 
 def detectar(proj):
-    achadas = ["claude-code"] if (shutil.which("claude") or (proj / ".claude").exists() or (proj / "CLAUDE.md").exists()) else []
-    if shutil.which("codex") or (proj / ".codex").exists():
+    achadas = ["claude-code"] if (achar("claude") or (proj / ".claude").exists() or (proj / "CLAUDE.md").exists()) else []
+    if achar("codex") or (proj / ".codex").exists():
         achadas.append("codex")
-    if shutil.which("gemini") or (proj / ".gemini").exists() or (proj / "GEMINI.md").exists():
+    if achar("gemini") or (proj / ".gemini").exists() or (proj / "GEMINI.md").exists():
         achadas.append("gemini-cli")
     if (proj / ".cursor").exists():
         achadas.append("cursor")
@@ -430,19 +530,40 @@ def detectar(proj):
 
 def conferir(proj, ferramentas):
     print("\n— Conferência —")
-    certo, det = rtk_ok(achar("rtk"))
-    anotar("ok" if certo else "aviso", "rtk instalado e verdadeiro", det)
+    certo, det = rtk_ok(str(destino_rtk()))
+    anotar("ok" if certo else "aviso", "rtk oficial (hash do binário conferido)", det)
     if "claude-code" in ferramentas:
-        s = ler_json(proj / ".claude" / "settings.local.json")
-        cmds = [h.get("command", "") for gs in s.get("hooks", {}).values() for g in gs for h in g.get("hooks", [])]
+        locais = {
+            "projeto local": proj / ".claude" / "settings.local.json",
+            "projeto": proj / ".claude" / "settings.json",
+            "usuário": Path.home() / ".claude" / "settings.json",
+        }
+        todos = {}
+        for nome, arq in locais.items():
+            try:
+                s = ler_json(arq)
+            except json.JSONDecodeError:
+                anotar("erro", f"settings do {nome}", f"{arq} não é JSON válido")
+                continue
+            todos[nome] = [h.get("command", "") for gs in s.get("hooks", {}).values() for g in gs for h in g.get("hooks", [])]
+            if "ANTHROPIC_BASE_URL" in json.dumps(s.get("env", {})):
+                anotar("aviso", f"ANTHROPIC_BASE_URL no settings do {nome}", "pode ser o proxy do rtk (BUSL): conferir e remover")
+        for nome, cmds in todos.items():
+            if any(RTK_PURO.search(c) and "rtk-seguro" not in c for c in cmds):
+                anotar("erro", f"hook do rtk SEM trava no settings do {nome}",
+                       "ele aprova git push etc. sem perguntar e vale junto com o nosso; remova (rtk init -g --uninstall, se foi global)")
+        cmds = todos.get("projeto local", [])
         anotar("ok" if any("rtk-seguro" in c for c in cmds) else "aviso", "hook rtk (com trava de permissão) no Claude Code")
-        if any("rtk" in c and "hook claude" in c and "rtk-seguro" not in c for c in cmds):
-            anotar("erro", "hook rtk sem trava", "remova e rode o instalador de novo")
         anotar("ok" if any("guarda-leitura" in c for c in cmds) else "aviso", "hook guarda-leitura no Claude Code")
-        if "ANTHROPIC_BASE_URL" in json.dumps(ler_json(Path.home() / ".claude" / "settings.json")):
-            anotar("aviso", "ANTHROPIC_BASE_URL no settings.json do usuário", "pode ser o proxy do rtk (BUSL): conferir e remover")
-        if shutil.which("claude"):
-            cod, saida = rodar(["claude", "mcp", "list"], cwd=proj, timeout=180)
+        # hook apontando para arquivo que sumiu faz o python sair com código 2, que o Claude Code
+        # trata como bloqueio: todo Bash/Read pararia. Conferir que cada caminho existe.
+        for c in cmds:
+            for caminho in re.findall(r'"([^"]+)"', c):
+                if not Path(caminho).exists():
+                    anotar("erro", "hook aponta para caminho que não existe", f"{caminho} — rode o instalador de novo")
+        claude = achar("claude")
+        if claude:
+            cod, saida = rodar([claude, "mcp", "list"], cwd=proj, timeout=180)
             for nome in ("serena", "context7"):
                 linha = next((l for l in saida.splitlines() if l.lower().startswith(nome)), "")
                 anotar("ok" if "✓" in linha or "✔" in linha or "connected" in linha.lower() else "aviso", f"MCP {nome}", linha.strip()[:120] or "não registrado")
@@ -454,10 +575,21 @@ def remover(proj):
     arq = proj / ".claude" / "settings.local.json"
     if arq.exists():
         gravar_json(arq, mesclar_hooks(ler_json(arq), []), "hooks removidos do Claude Code")
-    if shutil.which("claude"):
+    if arq.exists():
+        s = ler_json(arq)
+        ask = s.get("permissions", {}).get("ask", [])
+        if REGRA_SAIDA in ask:
+            ask.remove(REGRA_SAIDA)
+            if not ask:
+                s["permissions"].pop("ask")
+            if not s.get("permissions"):
+                s.pop("permissions", None)
+            gravar_json(arq, s, "regra ask do saida.py removida")
+    claude = achar("claude")
+    if claude:
         for nome in ("serena", "context7"):
             if not SIMULAR:
-                rodar(["claude", "mcp", "remove", "--scope", "local", nome], cwd=proj)
+                rodar([claude, "mcp", "remove", "--scope", "local", nome], cwd=proj)
             anotar("simulado" if SIMULAR else "feito", f"MCP {nome} removido do Claude Code")
     for rel, chave in ((".mcp.json", "mcpServers"), (".gemini/settings.json", "mcpServers"), (".cursor/mcp.json", "mcpServers")):
         a = proj / rel
@@ -487,11 +619,22 @@ def main():
     p.add_argument("--conferir", action="store_true")
     p.add_argument("--remover", action="store_true")
     p.add_argument("--rtk-global", action="store_true")
+    p.add_argument("--aceito-rtk-sem-trava", action="store_true",
+                   help="obrigatória junto com --rtk-global: confirma que o rtk vai aprovar comandos sozinho nesses agentes")
     a = p.parse_args()
+    global PROJ
     SIMULAR = a.simular
     proj = Path(a.projeto).resolve()
     if not proj.is_dir():
         sys.exit(f"pasta do projeto não existe: {proj}")
+    PROJ = proj
+    if a.rtk_global and not a.aceito_rtk_sem_trava:
+        sys.exit("--rtk-global liga o rtk SEM a trava de permissão, para todos os projetos da máquina.\n"
+                 "Só use com regras ask para git push/reset/checkout/branch -D nesses agentes, e confirme com --aceito-rtk-sem-trava.")
+    if a.rtk_global and not sys.stdin.isatty():
+        sys.exit("--rtk-global só roda em terminal interativo, nunca por agente.")
+    # pasta neutra: no Windows, nome solto de executável é procurado primeiro na pasta atual
+    os.chdir(tempfile.gettempdir())
     ferramentas = a.ferramentas.split(",") if a.ferramentas else detectar(proj)
     invalidas = [f for f in ferramentas if f not in TODAS]
     if invalidas:
@@ -509,11 +652,12 @@ def main():
 
     rtk = instalar_rtk() if usar["rtk"] else None
     serena = instalar_serena() if usar["serena"] else None
+    node = instalar_node() if usar["context7"] else None
     copiar_nossas(proj)
     if usar["agentes"]:
         instalar_agentes(proj, ferramentas)
     for f in ferramentas:
-        servidores = servidores_mcp(f, serena, usar["serena"], usar["context7"])
+        servidores = servidores_mcp(f, serena, node, usar["serena"], usar["context7"])
         if f == "claude-code":
             hooks_claude(proj, rtk, usar["rtk"], usar["guarda"])
             if usar["skill"]:

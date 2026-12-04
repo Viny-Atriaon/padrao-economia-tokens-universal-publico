@@ -1,0 +1,9 @@
+{
+  "name": "economia-tokens-ferramentas-node",
+  "private": true,
+  "description": "Context7 e ccusage com versões e dependências travadas (lock gerado com --before na data de corte).",
+  "dependencies": {
+    "@upstash/context7-mcp": "4.7.3",
+    "ccusage": "20.0.51"
+  }
+}

@@ -26,3 +26,13 @@ Ferramentas instaladas pelo próprio agente, e regras para sistemas que chamam a
 - **Exemplo de API**: `exemplos/api/chamada_economica.py` (cache de prefixo, contagem, max_tokens, cascata com validador, limpeza de contexto).
 - Do caveman e do context-mode entraram só as ideias, reescritas (licença Elastic no context-mode, execução de código no host, ganho medido pequeno no caveman).
 - Não verificado: o hook dentro de uma sessão real do Claude Code em modo não interativo (login do CLI expirado na máquina de teste); o formato do hook foi conferido chamando os scripts diretamente.
+- **Revisão de segurança (Fable) antes de publicar**: 11 achados, todos corrigidos.
+  - Trava do rtk passou de lista negra para **lista branca** (quebra de linha, `$VAR`, aspas, `--no-index`, `--ext-diff`, caminho absoluto, `..` e subcomandos parecidos não recebem mais aprovação); `testes/test_trava.py` com 32 casos roda no pre-push e no CI.
+  - Instalador roda de pasta neutra e recusa executável de dentro do projeto (Windows procura primeiro na pasta atual); MCPs gravados com caminho absoluto.
+  - rtk conferido pelo SHA-256 do **binário** (não pela versão que ele imprime); sempre a própria cópia em `~/.local/bin`.
+  - Dependências transitivas na quarentena: Serena com `uv --exclude-newer`, Context7 e ccusage por `package-lock.json` gerado com `npm --before` e instalado com `npm ci --ignore-scripts`.
+  - Cópias de segurança em `.economia/backup/` (fora do git), não mais ao lado do arquivo original, onde podiam levar chave de API para o repositório.
+  - Regra `ask` para `saida.py rodar` (o comando real fica escondido atrás do python).
+  - `--rtk-global` exige `--aceito-rtk-sem-trava` e terminal interativo.
+  - Caminho com `"`, `$`, crase ou `!` é recusado antes de virar comando de hook.
+  - Conferência acusa hook do rtk sem trava em qualquer `settings.json` e hook que aponta para arquivo inexistente; `eh_nosso` só reconhece os nossos hooks (hook alheio não é apagado).

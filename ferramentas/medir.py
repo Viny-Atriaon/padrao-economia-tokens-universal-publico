@@ -44,13 +44,17 @@ def main():
     p.add_argument("--desde", default=(dt.date.today().replace(day=1) - dt.timedelta(days=1)).replace(day=1).strftime("%Y%m%d"))
     p.add_argument("--gravar")
     a = p.parse_args()
-    npx = shutil.which("npx")
-    if not npx:
-        sys.exit("precisa do Node.js (npx) para rodar o ccusage")
-    cmd = [npx, "-y", f"ccusage@{FER['ccusage']['versao']}", a.fonte, "monthly",
+    # ccusage instalado pelo lock do padrão (instalar.py faz o npm ci); nada de npx baixando na hora
+    pj = RAIZ / "ferramentas" / "node" / "node_modules" / "ccusage" / "package.json"
+    node = shutil.which("node")
+    if not pj.exists() or not node:
+        sys.exit("ccusage não instalado: rode python instalar.py --projeto <projeto> (faz o npm ci pelo lock)")
+    b = json.loads(pj.read_text(encoding="utf-8")).get("bin")
+    entrada = pj.parent / (b if isinstance(b, str) else next(iter(b.values())))
+    cmd = [str(Path(node).resolve()), str(entrada), a.fonte, "monthly",
            "--json", "--offline", "--breakdown", "--since", a.desde]
     r = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="replace",
-                       env={**os.environ, "DO_NOT_TRACK": "1"}, timeout=600)
+                       env={**os.environ, "DO_NOT_TRACK": "1"}, timeout=600, cwd=str(RAIZ))
     try:
         dados = json.loads(r.stdout)
     except json.JSONDecodeError:

@@ -20,17 +20,22 @@ Não instale nenhuma ferramenta por outro caminho (cargo, npm global, pip) e nã
 ```
 
 O instalador:
-- baixa o **rtk** só da release oficial, só a edição oss (Apache-2.0), confere o SHA-256 contra `ferramentas.json`, confere que é o rtk certo (`rtk gain`) e desliga a telemetria;
-- instala o **Serena** pela versão fixada (`uv tool install`) com telemetria e painel do navegador desligados;
-- registra **Serena** e **Context7** no escopo do projeto em cada IA detectada (Claude Code: `claude mcp add --scope local`; Codex: `.codex/config.toml`; Gemini: `.gemini/settings.json`; Cursor: `.cursor/mcp.json`);
-- no Claude Code, liga em `.claude/settings.local.json` (fora do git) o hook do rtk **atrás da trava de permissão** e a guarda de leitura;
+- baixa o **rtk** só da release oficial, só a edição oss (Apache-2.0), confere o SHA-256 do pacote **e do binário** contra `ferramentas.json`, usa sempre a própria cópia em `~/.local/bin` (nunca um rtk qualquer do PATH) e desliga a telemetria;
+- instala o **Serena** pela versão fixada, com dependências limitadas à data de corte (`uv tool install --exclude-newer`), telemetria e painel do navegador desligados;
+- instala **Context7** e **ccusage** pelo `package-lock.json` do padrão (`npm ci --ignore-scripts`), sem `npx` baixando na hora;
+- registra **Serena** e **Context7** no escopo do projeto em cada IA detectada (Claude Code: `claude mcp add --scope local`; Codex: `.codex/config.toml`; Gemini: `.gemini/settings.json`; Cursor: `.cursor/mcp.json`), sempre com **caminho absoluto** do executável;
+- no Claude Code, liga em `.claude/settings.local.json` (fora do git) o hook do rtk **atrás da trava de permissão**, a guarda de leitura e uma regra `ask` para `saida.py rodar`;
 - copia as nossas ferramentas para `.economia/`, a skill `resposta-enxuta`, os 5 agentes e o registro de uso;
 - escreve o trecho de regras no arquivo de memória **entre marcas**: rodar de novo atualiza, `--remover` tira, e o que é seu fica intacto;
-- guarda uma cópia `.antes-economia` de cada arquivo que já existia, na primeira vez.
+- guarda uma cópia de cada arquivo que já existia em `.economia/backup/` (fora do git, porque esses arquivos costumam ter chave de API).
 
-Requisitos: Python 3.8+, `uv` (para o Serena) e Node.js (para Context7 e medição). Para os filtros do rtk, o `ripgrep` ajuda (`winget install BurntSushi.ripgrep.MSVC` no Windows).
+Proteções do próprio instalador: roda a partir de uma pasta neutra e recusa executável de dentro do projeto (no Windows, `rtk.exe` ou `npx.cmd` plantado no repositório seria executado); recusa caminho com caractere que o shell interpretaria (`"`, `$`, crase, `!`); a conferência acusa hook do rtk sem trava em qualquer `settings.json` (do projeto ou do usuário) e hook apontando para arquivo que sumiu (o Claude Code bloquearia todo Bash/Read).
 
-> ⚠️ `--rtk-global` liga o rtk também no Codex, Gemini e Cursor, mas isso o rtk só faz no escopo do usuário e **sem a nossa trava**: ele passa a aprovar sozinho comandos que não casarem com regra ask/deny. Use só depois de criar regras `ask` para `git push`, `reset`, `checkout` e `branch -D` nessas ferramentas.
+Os arquivos de MCP do Gemini e do Cursor ficam com caminhos desta máquina: em equipe, rode o instalador em cada máquina em vez de versionar esses arquivos.
+
+Requisitos: Python 3.9+, `uv` (para o Serena) e Node.js (para Context7 e medição). Para os filtros do rtk, o `ripgrep` ajuda (`winget install BurntSushi.ripgrep.MSVC` no Windows).
+
+> ⚠️ `--rtk-global` liga o rtk também no Codex, Gemini e Cursor, mas isso o rtk só faz no escopo do usuário e **sem a nossa trava**: ele passa a aprovar sozinho comandos que não casarem com regra ask/deny. Use só depois de criar regras `ask` para `git push`, `reset`, `checkout` e `branch -D` nessas ferramentas. Por isso exige também `--aceito-rtk-sem-trava` e só roda em terminal interativo, nunca por agente.
 
 Context7 funciona sem chave (cota gratuita pequena). Com chave: crie em context7.com e ponha em `CONTEXT7_API_KEY` no ambiente do sistema, nunca em arquivo do projeto.
 

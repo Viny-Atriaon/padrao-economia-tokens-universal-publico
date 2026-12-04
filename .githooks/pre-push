@@ -1,3 +1,3 @@
 #!/usr/bin/env bash
 # GOV-ENFORCE: a regra roda por máquina antes de subir.
-python audit.py || { echo "audit.py reprovou: push bloqueado"; exit 1; }
+python audit.py && python testes/test_trava.py || { echo "auditoria ou teste reprovou: push bloqueado"; exit 1; }
