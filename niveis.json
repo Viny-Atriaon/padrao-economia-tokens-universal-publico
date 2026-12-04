@@ -1,0 +1,59 @@
+{
+  "versao": "1.0",
+  "revisado_em": "2026-12-04",
+  "nota": "Única fonte dos nomes de modelo. Edite aqui e rode `python gerar.py`. 'confirmado: false' = nome tirado da documentação mas ainda não testado numa tarefa real (GOV-TABLE-01).",
+  "niveis": {
+    "N1": {"nome": "econômico", "esforco": "low",    "para": "pesquisa na web, leitura de página e documentação, busca no código, resumos, conferências simples, triagem"},
+    "N2": {"nome": "mecânico",  "esforco": "low",    "para": "trabalho bem especificado: tela a partir de padrão pronto, testes, traduções, documentação, consertos pequenos, revisão de padrão e de fase"},
+    "N3": {"nome": "construtor","esforco": "medium", "para": "construção de fase ou módulo novo, consertos com várias partes, refatoração que cruza arquivos"},
+    "N4": {"nome": "máximo",    "esforco": "high",   "para": "desenho de dados, isolamento entre clientes, autenticação, permissão, pagamento, dado sensível, auditoria e correção de segurança"}
+  },
+  "agentes": [
+    {"nome": "pesquisa-web", "nivel": "N1", "somente_leitura": true,  "descricao": "Pesquisa na web e leitura de páginas e documentação. Devolve resumo com as fontes."},
+    {"nome": "levantamento", "nivel": "N1", "somente_leitura": true,  "descricao": "Busca e leitura no código do projeto: onde está, como funciona, o que usa. Devolve achados com arquivo:linha, sem alterar nada."},
+    {"nome": "mecanico",     "nivel": "N2", "somente_leitura": false, "descricao": "Trabalho bem especificado: tela a partir de padrão pronto, testes, traduções, documentação, consertos pequenos, revisão de padrão e de fase."},
+    {"nome": "construtor",   "nivel": "N3", "somente_leitura": false, "descricao": "Construção de fase ou módulo novo e consertos com várias partes."},
+    {"nome": "seguranca",    "nivel": "N4", "somente_leitura": false, "descricao": "Desenho de dados, isolamento entre clientes, autenticação, permissão, pagamento, dado sensível, auditoria e correção de segurança. Piso MOD-FLOOR-01: nunca rebaixar."}
+  ],
+  "ferramentas": {
+    "claude-code": {
+      "suporta_modelo_por_agente": true,
+      "fonte": "https://code.claude.com/docs/en/sub-agents",
+      "confirmado": true,
+      "modelos": {"N1": "haiku", "N2": "sonnet", "N3": "opus", "N4": "fable"},
+      "esforco": {"N1": "low", "N2": "low", "N3": "medium", "N4": "high"}
+    },
+    "codex": {
+      "suporta_modelo_por_agente": true,
+      "fonte": "https://learn.chatgpt.com/docs/models ; https://learn.chatgpt.com/docs/config-file/config-reference",
+      "confirmado": false,
+      "obs": "Docs (04/12/2026): gpt-6-luna = o mais eficiente; gpt-6.2-sol gasta menos créditos que gpt-6.2-astra; astra para trabalho pesado. Chaves dentro do config_file do subagente não estão documentadas: testar.",
+      "modelos": {"N1": "gpt-6-luna", "N2": "gpt-6.2-sol", "N3": "gpt-6.2-astra", "N4": "gpt-6.2-astra"},
+      "esforco": {"N1": "low", "N2": "low", "N3": "medium", "N4": "xhigh"}
+    },
+    "gemini-cli": {
+      "suporta_modelo_por_agente": true,
+      "fonte": "https://geminicli.com/docs/core/subagents ; https://geminicli.com/docs/cli/model",
+      "confirmado": false,
+      "obs": "Em 18/06/2026 o Gemini CLI foi substituído pelo Antigravity CLI nos planos gratuito e Google One: conferir a conta. /model e --model não mudam o modelo dos subagentes.",
+      "modelos": {"N1": "gemini-3.1-flash-lite", "N2": "gemini-3-flash-preview", "N3": "gemini-3-pro-preview", "N4": "gemini-3-pro-preview"},
+      "esforco": {"N1": "low", "N2": "low", "N3": "medium", "N4": "high"}
+    },
+    "grok": {
+      "suporta_modelo_por_agente": true,
+      "fonte": "https://docs.grok.com/developers/models ; https://docs.grok.com/build/agents-window/subagents",
+      "confirmado": false,
+      "obs": "Grok Build lê subagentes em .grok/agents/. A página de modelos não traz preço por modelo: a ordem abaixo é provisória até medir. grok-code-fast-1 foi descontinuado (15/05/2026).",
+      "modelos": {"N1": "grok-4.20-0309-non-reasoning", "N2": "grok-4.5", "N3": "grok-4.6", "N4": "grok-4.7"},
+      "esforco": {"N1": "low", "N2": "low", "N3": "medium", "N4": "high"}
+    },
+    "cursor": {
+      "suporta_modelo_por_agente": true,
+      "fonte": "docs da Cursor redirecionam para docs.grok.com/build/agents-window/subagents (04/12/2026)",
+      "confirmado": false,
+      "obs": "Subagentes em .cursor/agents/ com campo model. Regras .cursor/rules NÃO fixam modelo. IDs dependem dos modelos liberados na sua conta.",
+      "modelos": {"N1": "claude-haiku-5-5", "N2": "claude-sonnet-5-5", "N3": "claude-opus-5-5", "N4": "claude-fable-5-2"},
+      "esforco": {"N1": "low", "N2": "low", "N3": "medium", "N4": "high"}
+    }
+  }
+}

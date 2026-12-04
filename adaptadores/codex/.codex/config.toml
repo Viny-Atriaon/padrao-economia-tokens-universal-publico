@@ -1,0 +1,28 @@
+# Gerado por gerar.py a partir de niveis.json — não edite à mão (MOD-TIER-02).
+# Cole em .codex/config.toml do projeto (ou ~/.codex/config.toml).
+# Docs (04/12/2026): gpt-6-luna = o mais eficiente; gpt-6.2-sol gasta menos créditos que gpt-6.2-astra; astra para trabalho pesado. Chaves dentro do config_file do subagente não estão documentadas: testar.
+
+[agents]
+enabled = true
+default_subagent_model = "gpt-6-luna"   # na dúvida, o mais barato
+default_subagent_reasoning_effort = "low"
+
+[agents.pesquisa_web]
+description = "[N1] Pesquisa na web e leitura de páginas e documentação. Devolve resumo com as fontes."
+config_file = ".codex/agents/pesquisa-web.toml"
+
+[agents.levantamento]
+description = "[N1] Busca e leitura no código do projeto: onde está, como funciona, o que usa. Devolve achados com arquivo:linha, sem alterar nada."
+config_file = ".codex/agents/levantamento.toml"
+
+[agents.mecanico]
+description = "[N2] Trabalho bem especificado: tela a partir de padrão pronto, testes, traduções, documentação, consertos pequenos, revisão de padrão e de fase."
+config_file = ".codex/agents/mecanico.toml"
+
+[agents.construtor]
+description = "[N3] Construção de fase ou módulo novo e consertos com várias partes."
+config_file = ".codex/agents/construtor.toml"
+
+[agents.seguranca]
+description = "[N4] Desenho de dados, isolamento entre clientes, autenticação, permissão, pagamento, dado sensível, auditoria e correção de segurança. Piso MOD-FLOOR-01: nunca rebaixar."
+config_file = ".codex/agents/seguranca.toml"
